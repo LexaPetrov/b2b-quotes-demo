@@ -1,0 +1,19 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../../src/generated/market"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model PriceObservation {
+  id         BigInt   @id @default(autoincrement())
+  sku        String
+  source     String
+  priceCents Int      @map("price_cents")
+  observedAt DateTime @map("observed_at") @db.Timestamptz
+
+  @@index([sku, observedAt(sort: Desc)], map: "price_observations_sku_observed_at")
+  @@map("price_observations")
+}

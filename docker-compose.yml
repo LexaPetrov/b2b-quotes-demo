@@ -1,0 +1,58 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports: ["5544:5432"]
+    volumes:
+      - db:/var/lib/postgresql/data
+      - ./docker:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # Во время инициализации сервер слушает только сокет, поэтому проверяем TCP
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d warehouse"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  # S3-совместимое хранилище. В бою его заменяет любой S3: меняются только переменные
+  storage:
+    image: rustfs/rustfs:1.1.0
+    environment:
+      RUSTFS_ACCESS_KEY: quotes-local
+      RUSTFS_SECRET_KEY: quotes-local-secret
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: ":9000"
+    ports: ["5545:9000"]
+    volumes: ["storage:/data"]
+
+  # Миграции и демо-данные. Запускается один раз перед приложением
+  setup:
+    build: { context: ., target: setup }
+    profiles: ["app"]
+    environment: &env
+      DATABASE_URL: postgresql://quotes:quotes@db:5432/quotes
+      MARKET_DATABASE_URL: postgresql://market_reader:market_reader@db:5432/market
+      WAREHOUSE_DATABASE_URL: postgresql://warehouse_app:warehouse_app@db:5432/warehouse
+      BETTER_AUTH_SECRET: local-development-secret-change-me-please
+      BETTER_AUTH_URL: http://localhost:3000
+      S3_ENDPOINT: http://storage:9000
+      S3_REGION: us-east-1
+      S3_BUCKET: quotes
+      S3_ACCESS_KEY_ID: quotes-local
+      S3_SECRET_ACCESS_KEY: quotes-local-secret
+    depends_on:
+      db: { condition: service_healthy }
+      storage: { condition: service_started }
+
+  app:
+    build: { context: ., target: app }
+    profiles: ["app"]
+    environment: *env
+    ports: ["3000:3000"]
+    depends_on:
+      setup: { condition: service_completed_successfully }
+
+volumes:
+  db:
+  storage:

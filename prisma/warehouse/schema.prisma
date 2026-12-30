@@ -1,0 +1,50 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../../src/generated/warehouse"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Product {
+  sku   String  @id
+  name  String
+  unit  String
+  stock Stock[]
+
+  @@map("products")
+}
+
+model Stock {
+  sku           String
+  warehouseCode String  @map("warehouse_code")
+  onHand        Int     @map("on_hand")
+  reserved      Int     @default(0)
+  product       Product @relation(fields: [sku], references: [sku])
+
+  lines ReservationLine[]
+
+  @@id([sku, warehouseCode])
+  @@map("stock")
+}
+
+model Reservation {
+  key       String            @id
+  createdAt DateTime          @default(now()) @map("created_at") @db.Timestamptz
+  lines     ReservationLine[]
+
+  @@map("reservations")
+}
+
+model ReservationLine {
+  reservationKey String      @map("reservation_key")
+  sku            String
+  warehouseCode  String      @map("warehouse_code")
+  quantity       Int
+  reservation    Reservation @relation(fields: [reservationKey], references: [key], onDelete: Cascade)
+  stock          Stock       @relation(fields: [sku, warehouseCode], references: [sku, warehouseCode])
+
+  @@id([reservationKey, sku, warehouseCode])
+  @@map("reservation_lines")
+}

@@ -1,0 +1,240 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../../src/generated/app"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  CLIENT
+  MANAGER
+  ADMIN
+}
+
+enum RequestStatus {
+  NEW
+  IN_REVIEW
+  QUOTED
+  NEGOTIATION
+  ACCEPTED
+  DECLINED
+  CANCELLED
+}
+
+enum QuoteStatus {
+  SENT
+  COUNTERED
+  ACCEPTED
+  DECLINED
+}
+
+enum ShipmentStatus {
+  PENDING
+  RESERVED
+  OUT_OF_STOCK
+  SHIPPED
+  DELIVERED
+}
+
+model Company {
+  id        String    @id @default(cuid())
+  name      String
+  taxId     String    @unique
+  createdAt DateTime  @default(now())
+  users     User[]
+  requests  Request[]
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String
+  email         String    @unique
+  emailVerified Boolean   @default(false)
+  image         String?
+  role          Role      @default(CLIENT)
+  isActive      Boolean   @default(true)
+  companyId     String?
+  company       Company?  @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  sessions      Session[]
+  accounts      Account[]
+
+  createdRequests Request[]    @relation("RequestAuthor")
+  managedRequests Request[]    @relation("RequestManager")
+  quotes          Quote[]
+  attachments     Attachment[]
+  events          AuditEvent[]
+
+  @@index([companyId])
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  expiresAt DateTime
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model Account {
+  id                    String    @id @default(cuid())
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@unique([providerId, accountId])
+  @@index([userId])
+}
+
+model Verification {
+  id         String   @id @default(cuid())
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+}
+
+model Request {
+  id          String        @id @default(cuid())
+  number      Int           @unique @default(autoincrement())
+  status      RequestStatus @default(NEW)
+  comment     String?
+  companyId   String
+  company     Company       @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  createdById String
+  createdBy   User          @relation("RequestAuthor", fields: [createdById], references: [id], onDelete: Restrict)
+  managerId   String?
+  manager     User?         @relation("RequestManager", fields: [managerId], references: [id], onDelete: SetNull)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  items       RequestItem[]
+  quotes      Quote[]
+  attachments Attachment[]
+  events      AuditEvent[]
+  shipment    Shipment?
+
+  // Список клиента и общий список с фильтром по статусу, оба от новых к старым
+  @@index([companyId, number(sort: Desc)])
+  @@index([status, number(sort: Desc)])
+}
+
+model RequestItem {
+  id        String      @id @default(cuid())
+  requestId String
+  request   Request     @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  sku       String
+  // Название копируем: заявка не должна меняться вслед за каталогом склада
+  name      String
+  unit      String
+  quantity  Int
+  prices    QuoteItem[]
+
+  @@unique([requestId, sku])
+  @@index([sku])
+}
+
+model Quote {
+  id          String      @id @default(cuid())
+  requestId   String
+  request     Request     @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  version     Int
+  status      QuoteStatus @default(SENT)
+  comment     String?
+  // Ответ клиента при торге
+  reply       String?
+  validUntil  DateTime
+  createdById String
+  createdBy   User        @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt   DateTime    @default(now())
+  items       QuoteItem[]
+
+  @@unique([requestId, version])
+}
+
+model QuoteItem {
+  quoteId           String
+  quote             Quote       @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  requestItemId     String
+  requestItem       RequestItem @relation(fields: [requestItemId], references: [id], onDelete: Cascade)
+  priceCents        Int
+  // Цена, которую предложил клиент
+  counterPriceCents Int?
+
+  @@id([quoteId, requestItemId])
+}
+
+model Shipment {
+  id        String         @id @default(cuid())
+  number    Int            @unique @default(autoincrement())
+  requestId String         @unique
+  request   Request        @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  status    ShipmentStatus @default(PENDING)
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+}
+
+model Attachment {
+  id           String   @id @default(cuid())
+  requestId    String
+  request      Request  @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  key          String   @unique
+  filename     String
+  contentType  String
+  size         Int
+  uploadedById String
+  uploadedBy   User     @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+  createdAt    DateTime @default(now())
+
+  @@index([requestId])
+}
+
+model AuditEvent {
+  id        String   @id @default(cuid())
+  requestId String
+  request   Request  @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  // null: действие выполнила система
+  actorId   String?
+  actor     User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  message   String
+  createdAt DateTime @default(now())
+
+  @@index([requestId, createdAt])
+}
+
+/// Задачи для внешних систем. Пишутся в той же транзакции, что и изменение данных
+model OutboxJob {
+  id          String    @id @default(cuid())
+  type        String
+  payload     Json
+  attempts    Int       @default(0)
+  runAt       DateTime  @default(now())
+  lockedUntil DateTime?
+  doneAt      DateTime?
+  lastError   String?
+  createdAt   DateTime  @default(now())
+
+  @@index([doneAt, runAt])
+}
