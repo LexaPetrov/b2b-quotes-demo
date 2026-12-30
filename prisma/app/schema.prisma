@@ -116,6 +116,13 @@ model Verification {
   @@index([identifier])
 }
 
+/// Счётчик попыток входа
+model RateLimit {
+  key     String   @id
+  count   Int
+  resetAt DateTime @db.Timestamptz(3)
+}
+
 model Request {
   id          String        @id @default(cuid())
   number      Int           @unique @default(autoincrement())

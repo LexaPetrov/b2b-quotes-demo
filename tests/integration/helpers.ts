@@ -24,7 +24,7 @@ export async function resetWarehouse(stock: { sku: string; warehouse: string; on
 
 export async function resetApp() {
   await db.$executeRaw`TRUNCATE "OutboxJob", "Shipment", "AuditEvent", "Attachment", "QuoteItem", "Quote",
-    "RequestItem", "Request", "Session", "Account", "User", "Company" CASCADE`;
+    "RequestItem", "Request", "RateLimit", "Session", "Account", "User", "Company" CASCADE`;
 }
 
 let counter = 0;

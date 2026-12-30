@@ -16,11 +16,6 @@ function createAuth() {
       minPasswordLength: 10,
     },
     session: { expiresIn: 60 * 60 * 24 * 7, updateAge: 60 * 60 * 24 },
-    // Защита от подбора пароля
-    rateLimit: {
-      enabled: process.env.NODE_ENV === 'production',
-      customRules: { '/sign-in/email': { window: 60, max: 10 } },
-    },
     plugins: [nextCookies()],
   });
 }

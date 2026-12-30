@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import type { Actor } from '@/lib/permissions';
 import { auth } from '@/server/auth';
 import { db } from '@/server/db';
+import { limitRate } from '@/server/rate-limit';
 import { createUser, setUserActive } from '@/server/users';
 import { createActor, resetApp } from './helpers';
 
@@ -51,4 +52,9 @@ it('клиенту нужна компания, а управлять польз
   await expect(createUser(await createActor('MANAGER'), { ...input, email: 'm@test.local' })).rejects.toThrow(
     'Недостаточно прав',
   );
+});
+
+it('подбор пароля не обойти параллельными запросами', async () => {
+  const results = await Promise.allSettled(Array.from({ length: 20 }, () => limitRate('test', 5, 60)));
+  expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(5);
 });
