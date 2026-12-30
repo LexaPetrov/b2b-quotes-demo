@@ -11,7 +11,9 @@ import { db } from './db';
  * отключённый пользователь теряет доступ сразу, а не когда истечёт cookie.
  */
 export const getActor = cache(async (): Promise<Actor | null> => {
-  const session = await auth().api.getSession({ headers: await headers() });
+  // Сначала заголовки: по ним Next.js понимает, что страницу нельзя собрать заранее
+  const requestHeaders = await headers();
+  const session = await auth().api.getSession({ headers: requestHeaders });
   if (!session) return null;
   return db.user.findFirst({
     where: { id: session.user.id, isActive: true },
